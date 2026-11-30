@@ -87,6 +87,9 @@ nonisolated struct AgentSession: Identifiable, Sendable {
     var model: String?
     /// The terminal, IDE or desktop app the session runs in, when it could be worked out.
     var host: AgentHost?
+    /// The T3 Code thread this session is, when T3 Code launched it. Its title names the row
+    /// in place of the folder, and its lineage puts a delegated agent under its parent.
+    var t3Thread: T3CodeThread? = nil
 
     var isSubagent: Bool { parentID != nil }
 
@@ -96,10 +99,18 @@ nonisolated struct AgentSession: Identifiable, Sendable {
     var conversationOrderKey: Date { lastPromptAt ?? lastActivity }
 
     /// What the row calls this session. A subagent is named by what it is, because every
-    /// subagent of a session shares that session's project and directory.
+    /// subagent of a session shares that session's project and directory. A T3 Code thread is
+    /// named by its title, because its folder is often a throwaway scratch directory.
     var displayName: String {
-        guard let agentType, !agentType.isEmpty else { return projectDisplayName }
-        return agentType
+        if let agentType, !agentType.isEmpty { return agentType }
+        if let title = t3Thread?.title, !title.isEmpty { return title }
+        return projectDisplayName
+    }
+
+    /// The project, for a row whose title is not already the project's name.
+    var projectLabel: String? {
+        guard let t3Thread else { return nil }
+        return t3Thread.projectTitle
     }
 }
 
@@ -141,6 +152,10 @@ final class AgentSessionStore: ObservableObject {
     @Published private(set) var pendingApprovals: [PendingApproval] = []
 
     private let usageReader = TranscriptUsageReader()
+    private let t3Threads = T3CodeThreadDirectory()
+    /// When each session last asked T3 Code which thread it is, and which are asking now.
+    private var t3LookupAt: [String: Date] = [:]
+    private var t3LookupsInFlight: Set<String> = []
     /// One transcript read per session at a time. Events arrive faster than a read completes
     /// during a tool loop, and queueing them would only re-read the same tail.
     private var usageReadsInFlight: Set<String> = []
@@ -283,6 +298,98 @@ final class AgentSessionStore: ObservableObject {
         }
 
         refreshUsageFromTranscript(sessionID: sessionID)
+        refreshT3Thread(sessionID: sessionID, now: date)
+    }
+
+    /// Asks T3 Code's records which thread a session is — see `T3CodeThreadDirectory`.
+    ///
+    /// Throttled per session: an unmatched session from T3 Code is asked again every few
+    /// seconds (T3 Code records the agent's session id a moment after the agent starts), a
+    /// matched one twice a minute (T3 Code renames a thread after its first turn), and any other
+    /// session rarely, since it is almost certainly not T3 Code's.
+    private func refreshT3Thread(sessionID: String, now: Date) {
+        guard let session = sessionsByID[sessionID],
+              let nativeID = Self.nativeSessionID(of: session),
+              !t3LookupsInFlight.contains(sessionID) else { return }
+        let launchedByT3 = session.host?.t3ThreadID != nil
+            || session.host?.bundleIdentifier == Self.t3BundleIdentifier
+        let interval: TimeInterval = session.t3Thread != nil ? 30 : (launchedByT3 ? 3 : 60)
+        if let last = t3LookupAt[sessionID], now.timeIntervalSince(last) < interval { return }
+        t3LookupAt[sessionID] = now
+        t3LookupsInFlight.insert(sessionID)
+
+        let launchThreadID = session.host?.t3ThreadID
+        Task { [t3Threads] in
+            let thread = await t3Threads.thread(nativeSessionID: nativeID, launchThreadID: launchThreadID)
+            await MainActor.run {
+                self.t3LookupsInFlight.remove(sessionID)
+                if let thread { self.apply(thread, toSessionID: sessionID) }
+            }
+        }
+    }
+
+    private nonisolated static let t3BundleIdentifier = "com.t3tools.t3code"
+
+    /// The agent's own session id, which is what T3 Code records — `nil` for a hook subagent's
+    /// composite id and for a session we could only key by its folder.
+    private static func nativeSessionID(of session: AgentSession) -> String? {
+        guard !session.id.contains(subagentIDSeparator), !session.id.contains("|") else { return nil }
+        return session.id
+    }
+
+    /// Names a session after its T3 Code thread and hangs a delegated thread under the session
+    /// that delegated it.
+    ///
+    /// A delegated thread is a full agent — it may be Claude under a Codex thread, or
+    /// Antigravity under Claude — but it works for the thread that asked, the same as a `Task`
+    /// subagent, so it is drawn as one. Rows nest one level: a delegate's own delegates go
+    /// under the same top-level row. Either side can report in first, so a thread also adopts
+    /// any delegate that was waiting for it.
+    private func apply(_ thread: T3CodeThread, toSessionID sessionID: String) {
+        guard var session = sessionsByID[sessionID] else { return }
+        let changed = session.t3Thread != thread
+        session.t3Thread = thread
+
+        if let parentThreadID = thread.parentThreadID,
+           let parent = sessionsByID.values.first(where: {
+               $0.id != sessionID && $0.t3Thread?.threadID == parentThreadID
+           }) {
+            let topID = parent.parentID ?? parent.id
+            if topID != sessionID {
+                session.parentID = topID
+                session.agentType = thread.title
+                Self.settleAsDelegate(&session)
+            }
+        } else if session.parentID != nil, thread.parentThreadID != nil {
+            session.agentType = thread.title
+        }
+        guard changed || sessionsByID[sessionID]?.parentID != session.parentID else { return }
+        sessionsByID[sessionID] = session
+
+        let topID = session.parentID ?? sessionID
+        for (id, other) in sessionsByID where id != sessionID && id != topID {
+            let isWaitingDelegate = other.t3Thread?.parentThreadID == thread.threadID
+            // A session that has just become a delegate hands its own delegates up a level.
+            let isOwnDelegate = other.parentID == sessionID && session.parentID != nil
+            guard isWaitingDelegate || isOwnDelegate, other.parentID != topID else { continue }
+            sessionsByID[id]?.parentID = topID
+            if let title = other.t3Thread?.title { sessionsByID[id]?.agentType = title }
+            if var adopted = sessionsByID[id] {
+                Self.settleAsDelegate(&adopted)
+                sessionsByID[id] = adopted
+            }
+        }
+    }
+
+    /// A delegate that reported in before its parent ended its turn as a session would — waiting
+    /// for a user it does not have. As a helper, a finished turn is a finished job, the same
+    /// reading `transition(for:isSubagent:)` gives a helper's `Stop`.
+    private static func settleAsDelegate(_ session: inout AgentSession) {
+        if session.status == .waitingForInput || session.status == .idle,
+           session.recentEvents.last?.eventName == .stop {
+            session.status = .done
+            session.currentTool = nil
+        }
     }
 
     /// The session whose agent started this one, when another agent did.
@@ -344,7 +451,7 @@ final class AgentSessionStore: ObservableObject {
     func registerPermissionNotice(_ request: HookRequest, at date: Date = Date()) {
         handle(request, at: date)
         let sessionID = Self.sessionID(for: request)
-        let projectName = sessionsByID[sessionID]?.projectDisplayName
+        let projectName = sessionsByID[sessionID]?.displayName
             ?? Self.projectDisplayName(for: request.cwd)
 
         pendingApprovals.removeAll { $0.approvalID == request.id }
@@ -424,6 +531,7 @@ final class AgentSessionStore: ObservableObject {
             sessionsByID.removeValue(forKey: child.id)
         }
         sessionsByID.removeValue(forKey: id)
+        t3LookupAt.removeValue(forKey: id)
         return true
     }
 
@@ -479,6 +587,7 @@ final class AgentSessionStore: ObservableObject {
             guard let parentID = session.parentID else { return true }
             return sessionsByID[parentID] != nil
         }
+        t3LookupAt = t3LookupAt.filter { sessionsByID[$0.key] != nil }
     }
 
     private func retireInactiveSessions(now: Date) {

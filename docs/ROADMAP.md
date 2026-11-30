@@ -276,6 +276,14 @@ approval fixed; Claude's decision shape remains the one unresolved protocol ques
       generations filled the panel with one row per run, each kept 15 minutes. The hook peer's
       process tree now records every process above the agent; when one is another session's
       agent, the run goes under that session's row and clears 90s after its `Stop`.
+- [x] **T3 Code threads are named and grouped like T3 Code shows them.** T3 Code drives
+      Claude Code, Codex and Antigravity as ordinary agents, so each thread arrived named after
+      its folder (`2026-11-30-make-me-…-f47145be` for a projectless thread), and a delegated
+      helper thread — often a different agent — appeared as an unrelated row beside its parent.
+      `T3CodeThreadDirectory` reads T3 Code's state database read-only, matching the agent's own
+      session id against `nativeThreadRef.nativeId` (with the agent's `T3CODE_THREAD_ID` as a
+      hint before that is recorded): the row takes the thread's title, the project moves to the
+      details line, and a delegated thread hangs under its parent with the agent it runs on.
 - [x] Approval card: tool + input summary, Allow / Allow-always / Deny, `⏎` allows and `⎋` denies,
       elapsed-blocked time. Takes priority over the session list — an agent is stalled on it.
       *Since 2026-10-11 laid out as two columns* (layout A in

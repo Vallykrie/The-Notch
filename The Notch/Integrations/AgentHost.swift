@@ -18,6 +18,9 @@ nonisolated struct AgentHost: Equatable, Sendable {
     /// agent, this session was launched by that one — a `claude` running `agy --print` from its
     /// Bash tool — and belongs under it rather than beside it. See `AgentSessionStore.launcher`.
     var launcherProcessIDs: [pid_t] = []
+    /// The T3 Code thread that launched this agent, from the `T3CODE_THREAD_ID` T3 Code sets in
+    /// its agents' environment. A hint, not an answer — see `T3CodeThreadDirectory`.
+    var t3ThreadID: String? = nil
 }
 
 /// Works out an `AgentHost` from the process that delivered a hook event.
@@ -34,6 +37,7 @@ nonisolated enum AgentHostResolver {
 
     private static let environmentKeys: Set<String> = [
         "TERM_PROGRAM", "TERM_SESSION_ID", "ITERM_SESSION_ID", "__CFBundleIdentifier",
+        "T3CODE_THREAD_ID",
     ]
 
     static func resolve(hookProcessID: pid_t) -> AgentHost? {
@@ -72,7 +76,8 @@ nonisolated enum AgentHostResolver {
             termProgram: environment["TERM_PROGRAM"],
             termSessionID: environment["TERM_SESSION_ID"],
             iTermSessionID: environment["ITERM_SESSION_ID"],
-            launcherProcessIDs: above.map(\.processID)
+            launcherProcessIDs: above.map(\.processID),
+            t3ThreadID: environment["T3CODE_THREAD_ID"].flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 
@@ -112,6 +117,7 @@ nonisolated enum AgentHostResolver {
         "com.anthropic.claudefordesktop": "Claude app",
         "com.openai.chat": "ChatGPT app",
         "dev.warp.Warp-Stable": "Warp",
+        "com.t3tools.t3code": "T3 Code",
     ]
 
     private static func displayName(for bundleIdentifier: String) -> String {

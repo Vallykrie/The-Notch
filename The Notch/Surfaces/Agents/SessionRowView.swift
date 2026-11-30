@@ -127,10 +127,10 @@ struct SessionRowView: View {
                 identity: child.id
             )
 
-            Text(child.displayName)
+            childName(child)
                 .font(Theme.Text.body)
-                .foregroundStyle(Theme.Colors.textSecondary)
                 .lineLimit(1)
+                .truncationMode(.tail)
 
             // The parent row's own continuation mark, so a subagent line reads as a smaller
             // copy of a session line. Without it "Explore Grep" read as one name.
@@ -156,7 +156,24 @@ struct SessionRowView: View {
         // Both trailing controls' slots, so a subagent's usage lines up with its parent's.
         .padding(.trailing, Theme.Metrics.Settings.dismissHitSize * 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Subagent \(child.displayName): \(child.status.label)")
+        .accessibilityLabel(
+            "Subagent \(child.displayName)\(agentLabel(for: child).map { ", \($0)" } ?? ""): \(child.status.label)"
+        )
+    }
+
+    /// The helper's name, then — when it is a different agent from the row it hangs under, as a
+    /// T3 Code thread delegating to Claude or Antigravity is — which agent it is, dimmer.
+    private func childName(_ child: AgentSession) -> Text {
+        let name = Text(Self.capped(child.displayName)).foregroundStyle(Theme.Colors.textSecondary)
+        guard let label = agentLabel(for: child) else { return name }
+        return name + Text(" · \(label)").foregroundStyle(Theme.Colors.textTertiary)
+    }
+
+    private func agentLabel(for child: AgentSession) -> String? {
+        let kind = child.kind.displayName
+        guard child.kind != session.kind || child.t3Thread != nil,
+              child.displayName != kind else { return nil }
+        return kind
     }
 
     /// Takes a finished or idle session out of the panel.
@@ -201,12 +218,13 @@ struct SessionRowView: View {
     /// the details give way, because the project is what the row is *about*.
     private var titleLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(session.displayName)
+            Text(Self.capped(session.displayName))
                 .font(Theme.Text.title)
                 .foregroundStyle(Theme.Colors.textPrimary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
                 .layoutPriority(1)
+                .help(session.displayName)
 
             if let details {
                 Text(details)
@@ -222,9 +240,13 @@ struct SessionRowView: View {
     /// is missing, the agent's own name stands in, so the line is never blank.
     private var details: String? {
         var parts: [String] = []
+        if let project = nonEmpty(session.projectLabel), project != session.displayName {
+            parts.append(project)
+        }
         if showsModel, let model = nonEmpty(session.model) {
             parts.append(ModelName.display(model))
-        } else if session.host == nil {
+        } else if session.host == nil || session.t3Thread != nil {
+            // T3 Code drives several agents, so the app alone does not say which one this is.
             parts.append(session.kind.displayName)
         }
         // An agent running in its own app would read `Antigravity · Antigravity`.
@@ -317,6 +339,16 @@ struct SessionRowView: View {
             )
         }
         return components.isEmpty ? nil : components.joined(separator: " · ")
+    }
+
+    /// A title cut at `Theme.Metrics.Agents.titleCharacterLimit`, so a sentence-long thread name
+    /// cannot take the whole row. The full name stays in the tooltip and accessibility label.
+    static func capped(_ title: String) -> String {
+        let limit = Theme.Metrics.Agents.titleCharacterLimit
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > limit else { return trimmed }
+        let cut = trimmed.prefix(limit - 1).trimmingCharacters(in: .whitespaces)
+        return cut + "…"
     }
 
     private func nonEmpty(_ value: String?) -> String? {
