@@ -1068,6 +1068,12 @@ enum Theme {
             /// sprite beside it. The mascot inherited that space, and it needed it: two 16pt
             /// sprites side by side was the "why are there two graphics" the row read as.
             static let activityGlyphSize: CGFloat = 30
+            /// The longest a row's title runs before it ends in `…` — 26 characters, about 215pt
+            /// of the monospaced title face. T3 Code names threads after the prompt, and a full
+            /// sentence of a title left the details beside it (project, agent, app) as `The…`.
+            /// Counted in characters rather than points because the face is monospaced, so the
+            /// cut always lands in the same place and reads as deliberate.
+            static let titleCharacterLimit = 26
             /// The drawn `└` on a session's detail line. Its foot rests just above the baseline
             /// so it sits on the line like a letter; at mid x-height it read as floating.
             static let connectorWidth: CGFloat = 5
