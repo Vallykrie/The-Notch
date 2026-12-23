@@ -598,9 +598,9 @@ does nothing on macOS 26. Shelf and webcam outstanding.
       publishing anything.
 - [ ] Sparkle appcast (in-app updates). Built: Sparkle 2.10.0 linked by Swift Package Manager,
       `AppUpdater` with a six-hourly check and an "Updates" header button, and `release.yml` signs
-      and publishes `appcast.xml` to `gh-pages` on every tag. Not done: the EdDSA key pair (see
-      [RELEASING.md](RELEASING.md#sparkle-updates)), GitHub Pages, and one verified update from an
-      older build to a newer one. Tick it once that update has been seen to install.
+      and publishes `appcast.xml` to `gh-pages` on every tag. The EdDSA key and GitHub Pages
+      are in place (see [RELEASING.md](RELEASING.md#sparkle-updates)). Not done: one verified
+      update from an older build to a newer one. Tick it once that update has been seen to install.
 - [x] Homebrew cask — `brew install --cask vallykrie/tap/the-notch`, from
       [Vallykrie/homebrew-tap](https://github.com/Vallykrie/homebrew-tap). Homebrew fetches over
       plain unauthenticated HTTP, so it cannot see this repository's release assets; the DMG is
@@ -611,13 +611,15 @@ does nothing on macOS 26. Shelf and webcam outstanding.
 - [ ] Licensing pass: end-user licence shipped with the build, every dependency confirmed
       permissive, `THIRD_PARTY_LICENSES` complete and bundled in the app
 - [ ] README with demo GIF
+- [x] 1.0.0 (2026-12-23), after 27 betas. The first release that is not a prerelease. Open boxes
+      above are not blockers for it.
 
 > **Not shipping to the Mac App Store.** MAS requires App Sandbox, and this app cannot run
 > sandboxed — the socket, agent-config merging, hook-binary install, AppleEvents jump-back and
 > process-ancestry lookup are each blocked by it. Direct sale + Homebrew is the path, and is what
 > comparable commercial apps in this category do. Full reasoning in ARCHITECTURE §4a.
 
-**Last touched:** 2026-10-02 — releases are Developer ID signed, hardened, notarised and
+**Last touched:** 2026-12-23 — 1.0.0. Before that, 2026-10-02 — releases are Developer ID signed, hardened, notarised and
 stapled, with the Apple Events entitlement. Before that, 2026-08-17 — settings surface, Restore
 Defaults, and Quit.
 

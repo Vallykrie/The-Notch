@@ -80,9 +80,8 @@ brew install --cask vallykrie/tap/the-notch
 Open **The Notch** from Applications. It has no Dock icon; it appears in the notch at the top of
 your screen.
 
-If macOS says it cannot verify the developer, **right-click the app → Open → Open**. You only need
-to do this once. Beta builds are not notarised yet, and this step stops being needed once they
-are.
+The app is signed and notarised by Apple. The first time, macOS may ask whether to open an app
+downloaded from the internet; choose **Open**. After that it keeps itself up to date.
 
 ## Tutorial
 

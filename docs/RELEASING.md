@@ -23,11 +23,15 @@ version (`1.0.0-beta.1`) marks it as a prerelease.
 ## Cutting a release
 
 ```bash
-git tag -a v1.0.0-beta.2 -m "The Notch 1.0.0-beta.2" && git push origin v1.0.0-beta.2
+git tag -a v1.0.1 -m "The Notch 1.0.1" && git push origin v1.0.1
 ```
 
 The tag is the source of truth for the version — it overrides `MARKETING_VERSION` on the build
-command line. `CURRENT_PROJECT_VERSION` becomes the commit count, so it always increases.
+command line. `CURRENT_PROJECT_VERSION` becomes the commit count.
+
+Sparkle compares that build number, not the version, so a new release needs at least one commit
+since the last tag. Tagging the same commit again gives it the same build number, and copies on the
+earlier release are not offered the new one.
 
 To build a DMG without publishing anything, run the workflow manually from the Actions tab
 (`workflow_dispatch`) and take the artifact. Locally:

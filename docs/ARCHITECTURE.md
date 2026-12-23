@@ -178,7 +178,6 @@ funded by donations (see `.github/FUNDING.yml`).
   sais-lite MIT, Ed25519 Zlib), `Defaults` MIT, `KeyboardShortcuts` MIT.
 
 ### The Mac App Store is not a viable target for this app
-### The Mac App Store is not a viable target for this app
 
 Not a licensing problem — a technical one, and it is structural rather than a detail to fix later.
 
