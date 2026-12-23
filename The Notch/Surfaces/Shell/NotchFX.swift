@@ -126,10 +126,15 @@ final class NotchFX {
     @ObservationIgnored let pill = LyricPill()
     /// Whether the pill is anywhere on screen, observed so the canvases keep ticking for it.
     private(set) var pillActive = false
+    /// The pill is on screen but nothing in it is moving, so it needs no frames until it is woken
+    /// by a new line, by leaving, or by the pointer.
+    private(set) var pillResting = false
+    @ObservationIgnored private var pillRestCheck: Task<Void, Never>?
 
-    var needsLiquidFrames: Bool { !drops.isEmpty || pillActive }
+    var needsLiquidFrames: Bool { !drops.isEmpty || pillMoving }
     var needsInnerFrames: Bool { !stars.isEmpty || !pixels.isEmpty || bigMascot != nil }
-    var needsOuterFrames: Bool { !sparks.isEmpty || !rings.isEmpty || pillActive }
+    var needsOuterFrames: Bool { !sparks.isEmpty || !rings.isEmpty || pillMoving }
+    private var pillMoving: Bool { pillActive && !pillResting }
     var needsRimFrames: Bool { !rims.isEmpty }
 
     static var now: TimeInterval { Date().timeIntervalSinceReferenceDate }
@@ -594,15 +599,40 @@ final class NotchFX {
     func showPill(line: String) {
         pill.show(line: line, under: attachment(collapsedSize, expanded: false), at: Self.now)
         pillActive = true
+        wakePill()
     }
 
     func setPillLine(_ line: String) {
         pill.setLine(line, at: Self.now)
+        wakePill()
+    }
+
+    /// The pointer moved. Only a pill it is close to has anything to do about it.
+    func pointerMoved() {
+        guard pillActive, pillResting, let pointer = pointer(), pill.reacts(to: pointer, at: Self.now) else { return }
+        wakePill()
+    }
+
+    /// Draws the pill at the display's rate until it has settled again.
+    private func wakePill() {
+        if pillResting { pillResting = false }
+        pillRestCheck?.cancel()
+        pillRestCheck = Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: Theme.Motion.FrameInterval.pillRestCheck)
+                guard !Task.isCancelled, let self, pillActive else { return }
+                if pill.isAtRest {
+                    pillResting = true
+                    return
+                }
+            }
+        }
     }
 
     func hidePill() {
         guard pillActive, pill.isShowing else { return }
         pill.hide(at: Self.now)
+        wakePill()
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Theme.Motion.Liquid.pillLeave + 0.1))
             guard let self, !self.pill.isShowing else { return }

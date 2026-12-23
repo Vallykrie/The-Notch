@@ -83,7 +83,9 @@ final class NotchCoordinator: ObservableObject {
     /// the live region. Written by the hosting view on every pointer move; deliberately not
     /// published, so a moving mouse never re-renders the notch. The lyric pill and the
     /// takeover choreography read them when they need to.
-    var pointerLocation: CGPoint?
+    var pointerLocation: CGPoint? { didSet { pointerMoved?() } }
+    /// Told of every change to `pointerLocation`, for an effect that is asleep until it is near.
+    var pointerMoved: (() -> Void)?
     var pointerIsInsideLiveRegion = false
 
     var stateDidChange: ((NotchState) -> Void)?

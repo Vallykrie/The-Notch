@@ -47,10 +47,9 @@ struct AttentionRingView: View {
             if let phase = debugPhase ?? debugMotionTime.map(phase(atElapsed:)) {
                 canvas(phase: phase)
             } else if isAnimated {
-                // `.animation` ticks with the display, so the sweep is smooth without owning a
-                // timer. It only exists while something is actually blocked, so the cost is
-                // bounded by the thing the user already wants their attention on.
-                TimelineView(.animation) { context in
+                // It only exists while something is actually blocked, but that can be a question
+                // left unanswered all afternoon, so it does not follow a 120 Hz display.
+                TimelineView(.animation(minimumInterval: Theme.Motion.FrameInterval.attentionRing)) { context in
                     canvas(phase: phase(at: context.date))
                 }
             } else {

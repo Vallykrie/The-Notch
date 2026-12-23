@@ -307,6 +307,14 @@ enum Theme {
             /// changes. Its reactions have poses as short as 17ms, which the steady rate would
             /// drop. Covers the longest of them, `AgentActivity.startleMark`.
             static let mascotReaction = 1.5
+            /// The now-playing bars. At their quickest they cover about 55pt a second, which is
+            /// under a point a frame here; at 30 fps the peaks visibly step.
+            static let waveform = 1.0 / 60
+            /// The attention ring's light. It covers about 270pt a second, which is 4.5pt a frame
+            /// here; at 30 fps it would be 9pt, and the head starts to read as hopping.
+            static let attentionRing = 1.0 / 60
+            /// How often a moving lyric pill is asked whether it has come to rest.
+            static let pillRestCheck: Duration = .milliseconds(100)
         }
 
         /// How long the expanded panel keeps animating after the notch starts to close. Longer

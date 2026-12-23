@@ -265,6 +265,7 @@ struct NotchRootView: View {
             shadowStrength = targetShadowStrength(for: coordinator.state)
             syncAppearance()
             fx.pointer = { [coordinator] in coordinator.pointerLocation }
+            coordinator.pointerMoved = { [fx] in fx.pointerMoved() }
             fx.reduceMotion = reduceMotion
             refreshActivity(animated: false)
             trading.setPanelVisible(tradingPanelVisible)

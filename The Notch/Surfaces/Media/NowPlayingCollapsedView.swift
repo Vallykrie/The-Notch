@@ -103,20 +103,20 @@ struct NowPlayingArtworkView: View {
 struct NowPlayingWaveformView: View {
     let status: NowPlayingStatus
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.animationsOff) private var animationsOff
+    @Environment(\.self) private var environment
 
     /// The cover's colour, keyed by the artwork it came from so a stale result from the
     /// previous track can never land on the next one.
     @State private var accent: (identity: String?, color: Color)?
 
     var body: some View {
-        // One timeline for both states. It pauses rather than being swapped out, so pausing is
+        // One view for both states. Its clock pauses rather than being swapped out, so pausing is
         // the bars *settling* (energy springs to zero over a frozen clock) instead of a view
         // being replaced by a different one mid-frame.
-        TimelineView(.animation(minimumInterval: nil, paused: !isAnimating)) { context in
-            WaveformBars(date: context.date, energy: isAnimating ? 1 : 0, tint: tint)
-        }
-        .frame(height: Theme.Metrics.LiveActivity.waveformMaxHeight)
+        WaveformBars(energy: isAnimating ? 1 : 0, tint: tint.resolve(in: environment), isLive: isAnimating)
+            .frame(width: WaveformBars.width, height: Theme.Metrics.LiveActivity.waveformMaxHeight)
         .animation(Theme.Motion.waveformEnergy, value: isAnimating)
         .animation(Theme.Motion.waveformTint, value: tint)
         .task(id: status.artworkIdentity) { await updateAccent() }
@@ -125,7 +125,7 @@ struct NowPlayingWaveformView: View {
     }
 
     private var isAnimating: Bool {
-        status.isPlaying && !reduceMotion
+        status.isPlaying && !systemReduceMotion && !animationsOff
     }
 
     private var tint: Color {
@@ -152,39 +152,114 @@ struct NowPlayingWaveformView: View {
     }
 }
 
-/// The bars themselves, for one instant and one energy.
+/// The bars themselves.
 ///
 /// `energy` is animatable, which is the whole reason this is its own view: SwiftUI interpolates
 /// it between 0 (paused) and 1 (playing), and every frame in between is a real mix of the live
-/// wave and the resting silhouette, so play and pause glide instead of cutting.
-private struct WaveformBars: View, Animatable {
-    let date: Date
+/// wave and the resting silhouette, so play and pause glide instead of cutting. The colour goes
+/// the same way. The wave itself never ends, so it is not SwiftUI's: see `FrameDrivenView`.
+@MainActor
+private struct WaveformBars: NSViewRepresentable, Animatable {
     var energy: Double
-    let tint: Color
+    var tint: Color.Resolved
+    let isLive: Bool
 
-    nonisolated var animatableData: Double {
-        get { energy }
-        set { energy = newValue }
+    nonisolated var animatableData: AnimatablePair<Double, Color.Resolved.AnimatableData> {
+        get { AnimatablePair(energy, tint.animatableData) }
+        set {
+            energy = newValue.first
+            tint.animatableData = newValue.second
+        }
     }
 
     private typealias Metrics = Theme.Metrics.LiveActivity
 
-    var body: some View {
-        HStack(spacing: Metrics.waveformBarSpacing) {
-            ForEach(0 ..< Metrics.waveformBarCount, id: \.self) { index in
-                RoundedRectangle(cornerRadius: Metrics.waveformCornerRadius, style: .continuous)
-                    .fill(tint)
-                    .frame(width: Metrics.waveformBarWidth, height: height(of: index))
-            }
-        }
-        // Bars grow from the floor, not from the middle. A centre-anchored waveform at this
-        // scale reads as a blinking dash; anchored to the baseline it reads as a level meter,
-        // which is what it is standing in for.
-        .frame(height: Metrics.waveformMaxHeight, alignment: .bottom)
+    static var width: CGFloat {
+        CGFloat(Metrics.waveformBarCount) * (Metrics.waveformBarWidth + Metrics.waveformBarSpacing)
+            - Metrics.waveformBarSpacing
     }
 
-    private func height(of index: Int) -> CGFloat {
-        let level = Self.restingLevel(index) * (1 - energy) + liveLevel(index) * energy
+    func makeNSView(context: Context) -> BarsView {
+        BarsView(bars: self)
+    }
+
+    func updateNSView(_ view: BarsView, context: Context) {
+        view.bars = self
+    }
+
+    static func dismantleNSView(_ view: BarsView, coordinator: ()) {
+        view.stop()
+    }
+
+    final class BarsView: FrameDrivenView {
+        var bars: WaveformBars {
+            didSet {
+                isPaused = !bars.isLive
+                draw()
+            }
+        }
+
+        /// The instant of the wave on screen. Stands still while paused.
+        private var date = Date()
+        private let shape = CAShapeLayer()
+
+        init(bars: WaveformBars) {
+            self.bars = bars
+            super.init()
+            interval = Theme.Motion.FrameInterval.waveform
+            isPaused = !bars.isLive
+            layer?.addSublayer(shape)
+        }
+
+        override func show(at now: Date) {
+            if bars.isLive { date = now }
+            draw()
+        }
+
+        override func layout() {
+            super.layout()
+            draw()
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            draw()
+        }
+
+        private func draw() {
+            commit {
+                shape.contentsScale = window?.backingScaleFactor ?? 2
+                shape.frame = bounds
+                shape.fillColor = bars.tint.cgColor
+                shape.path = bars.path(at: date, in: bounds)
+            }
+        }
+    }
+
+    /// The bars share a centre line, and the tallest of them stands on the floor. So the row grows
+    /// up and down at once, like a waveform, and never leaves the baseline it shares with the
+    /// artwork across the housing.
+    private func path(at date: Date, in rect: CGRect) -> CGPath {
+        let heights = (0 ..< Metrics.waveformBarCount).map { height(of: $0, at: date) }
+        let middle = rect.minY + (heights.max() ?? 0) / 2
+        var path = Path()
+        for (index, height) in heights.enumerated() {
+            path.addRoundedRect(
+                in: CGRect(
+                    x: rect.minX + CGFloat(index) * (Metrics.waveformBarWidth + Metrics.waveformBarSpacing),
+                    y: middle - height / 2,
+                    width: Metrics.waveformBarWidth,
+                    height: height
+                ),
+                cornerSize: CGSize(width: Metrics.waveformCornerRadius, height: Metrics.waveformCornerRadius),
+                style: .continuous
+            )
+        }
+        return path.cgPath
+    }
+
+    private func height(of index: Int, at date: Date) -> CGFloat {
+        let level = Self.restingLevel(index) * (1 - energy) + liveLevel(index, at: date) * energy
         return Metrics.waveformMinHeight + (Metrics.waveformMaxHeight - Metrics.waveformMinHeight) * level
     }
 
@@ -207,7 +282,7 @@ private struct WaveformBars: View, Animatable {
     /// rates and phases makes the row churn the way a level meter does, and because the rates
     /// share no common period it never visibly loops. The envelope lets the middle bars reach
     /// higher than the outer ones, so the row has a centre of mass instead of five equals.
-    private func liveLevel(_ index: Int) -> Double {
+    private func liveLevel(_ index: Int, at date: Date) -> Double {
         let rates: [(Double, Double, Double)] = [
             (1.00, 2.31, 3.70),
             (1.37, 2.83, 4.13),

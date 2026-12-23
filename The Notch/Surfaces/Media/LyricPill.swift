@@ -137,6 +137,37 @@ final class LyricPill {
         return min(max(text + metrics.horizontalPadding * 2, metrics.minWidth), metrics.maxWidth)
     }
 
+    // MARK: Rest
+
+    /// Nothing about the pill would look different in the next frame: it has formed, its line has
+    /// finished gliding in, and every drop has stopped. True for most of a song, since a line is
+    /// held for seconds and settles in well under one.
+    ///
+    /// Judged at the last instant that was drawn rather than now, because that frame is the one
+    /// left on screen when the canvases stop.
+    var isAtRest: Bool {
+        guard case .floating = phase, let t = lastStep, leftNearSince == nil,
+              t - lineChangedAt > Theme.Motion.Liquid.lineGlide + 0.05,
+              abs(width.value(at: t) - width.value(at: t + 0.1)) < Self.still else { return false }
+        return drops.indices.allSatisfy { index in
+            let drop = drops[index]
+            guard hypot(drop.vx, drop.vy) < Self.still * 10,
+                  abs(drop.radius - drop.targetRadius) < Self.still else { return false }
+            guard !drop.isFree else { return true }
+            let home = home(index, at: t)
+            return hypot(drop.x - home.x, drop.y - home.y) < Self.still
+        }
+    }
+
+    /// A tenth of a device pixel, in points.
+    private static let still: CGFloat = 0.05
+
+    /// Whether a pointer at `point` changes anything: it is close enough to splash the pill, or
+    /// the pill is already splashed and answering it.
+    func reacts(to point: CGPoint, at t: TimeInterval) -> Bool {
+        isSplashed || distanceToPill(point, at: t) < metrics.nearDistance
+    }
+
     // MARK: Simulation
 
     /// Advances the drops to `t`. Idempotent per instant: the liquid canvas and the text canvas

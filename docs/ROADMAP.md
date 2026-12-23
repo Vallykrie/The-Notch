@@ -454,6 +454,11 @@ surfaces are now exactly two — media and agents — and the notch shows both a
       for a browser and names the real app ("Playing in Safari") from Launch Services. Lyrics
       skip items under 30 s, so YouTube's bumper ads never reach LRCLIB. Wide thumbnails
       needed nothing: both artwork views already fill and crop.
+- [x] Music costs little on the closed notch (2026-12-23). The bars animate their own layer at
+      60 fps instead of laying the notch out 120 times a second, the lyric pill stops drawing
+      between lines and wakes for the pointer or the next one, the hidden panel's lyrics and
+      record hold still, and the attention ring runs at 60 fps. The bars also follow Settings →
+      Animations. `tools/pill-tests` covers the pill's waking.
 - [ ] **Media: polish** (M3) — the stream sleeps when nothing plays, a force-quit leaves no
       orphaned stream, and an optional Perl-free fallback.
 - [x] **Media: controls** — play/pause, next, previous, and a draggable scrubber that seeks.
