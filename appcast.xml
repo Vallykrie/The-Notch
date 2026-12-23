@@ -3,6 +3,14 @@
     <channel>
         <title>The Notch</title>
         <item>
+            <title>1.0.0-beta.27</title>
+            <pubDate>Wed, 23 Dec 2026 14:42:24 +0000</pubDate>
+            <sparkle:version>74</sparkle:version>
+            <sparkle:shortVersionString>1.0.0-beta.27</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/Vallykrie/The-Notch/releases/download/v1.0.0-beta.27/The-Notch-1.0.0-beta.27.dmg" length="6649610" type="application/octet-stream" sparkle:edSignature="ZY6bdEMNqIvi6EkO45Bn76DPmX77kXMn2LM8xAfqtKC2NNkWG8K7hx3giZfYkLOCfft6A9jtmfYrcBUM4mANDw=="/>
+        </item>
+        <item>
             <title>1.0.0-beta.26</title>
             <pubDate>Mon, 30 Nov 2026 06:17:23 +0000</pubDate>
             <sparkle:version>69</sparkle:version>
@@ -17,14 +25,6 @@
             <sparkle:shortVersionString>1.0.0-beta.25</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/Vallykrie/The-Notch/releases/download/v1.0.0-beta.25/The-Notch-1.0.0-beta.25.dmg" length="6569635" type="application/octet-stream" sparkle:edSignature="HbQqxNIUaMjej1jQGVqJJLoY9ACbQ+HofJ2AknDgSzDNY692B/xEcdX9EFRIQpm1vUTHe69T9DOc5CRCAnhqAA=="/>
-        </item>
-        <item>
-            <title>1.0.0-beta.24</title>
-            <pubDate>Sun, 01 Nov 2026 02:54:05 +0000</pubDate>
-            <sparkle:version>65</sparkle:version>
-            <sparkle:shortVersionString>1.0.0-beta.24</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/Vallykrie/The-Notch/releases/download/v1.0.0-beta.24/The-Notch-1.0.0-beta.24.dmg" length="6569637" type="application/octet-stream" sparkle:edSignature="nTKzah1Lv4aEXRXr/ZbHNXjzLKR9eLuUZBqKiNLVZMGYW/hiDPuJswGv4JqRoP14oDxtxp0ic+WWD4CeDQp/Cg=="/>
         </item>
     </channel>
 </rss>
