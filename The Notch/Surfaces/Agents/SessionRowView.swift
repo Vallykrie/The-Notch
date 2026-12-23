@@ -16,6 +16,7 @@ struct SessionRowView: View {
     var onHide: (() -> Void)?
 
     @State private var isHovered = false
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
 
     /// A session reads as two lines of terminal transcript rather than as a list cell: the
     /// project on top, and what the agent is doing right now on a dim continuation line under
@@ -26,6 +27,15 @@ struct SessionRowView: View {
             subagentLines
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Counts by itself while the panel can be seen. The panel stays mounted behind the closed
+    /// notch, where a row recounting every second laid the whole of it out again for nobody, so
+    /// there it holds still at about the width it will have when the panel opens.
+    private var sinceLastActivity: Text {
+        guard !isSurfaceVisible else { return Text(session.lastActivity, style: .relative) }
+        let elapsed = Duration.seconds(max(0, Date().timeIntervalSince(session.lastActivity).rounded()))
+        return Text(elapsed.formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)))
     }
 
     private var sessionLine: some View {
@@ -64,10 +74,11 @@ struct SessionRowView: View {
             Spacer(minLength: Theme.Metrics.collapsedContentSpacing)
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(session.lastActivity, style: .relative)
+                sinceLastActivity
                     .font(Theme.Text.body)
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .lineLimit(1)
+                    .animation(nil, value: isSurfaceVisible)
 
                 if let usageSummary {
                     Text(usageSummary)

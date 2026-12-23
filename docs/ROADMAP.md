@@ -332,6 +332,14 @@ approval fixed; Claude's decision shape remains the one unresolved protocol ques
       a metaball pass for the liquid) on three canvases; every timing is in `Theme`. Reduce
       Motion drops the flourishes and keeps the signal. Verified with `LiveCapture` against real
       hook events from `notch-hook`.
+- [x] The mascot costs little when nobody is watching (2026-12-23). The closed notch redrew it at
+      the display's 120 fps all day; it now settles to 20 fps after each reaction and 8 fps
+      asleep. A `TimelineView` tick also laid out the whole notch, hidden panel included, which
+      cost more than the drawing, so the closed notch's mascots (agents and focus) are now a
+      layer that animates itself (`FrameDrivenView`, `ShoulderSpriteView`). Mascots and row
+      clocks in the expanded panel, which stays mounted behind the closed notch, hold still
+      there. Settings → Animations off now stops the mascots too; they only knew the system's
+      Reduce Motion. Rates are in `Theme.Motion.FrameInterval`.
 - [ ] Diff preview inside the approval card (currently a text summary only)
 - [ ] Plan review is not wired to a store API — `PlanReviewRequest` is a local placeholder
 

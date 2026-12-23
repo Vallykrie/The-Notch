@@ -117,7 +117,7 @@ struct CollapsedLiveActivityView: View {
         case .trading:
             TradingCollapsedView(store: trading, leading: true)
         case .welcome:
-            AgentActivityGlyphView(status: .waitingForInput, side: Theme.Metrics.Agents.mascotCollapsedSize)
+            AgentActivityGlyphView(status: .waitingForInput, side: Theme.Metrics.Agents.mascotCollapsedSize, shoulderTint: Theme.Colors.ink)
                 .foregroundStyle(Theme.Colors.ink)
                 .mascotAnchor(.shoulder)
                 .transition(.opacity)

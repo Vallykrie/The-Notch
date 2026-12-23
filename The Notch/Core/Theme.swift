@@ -291,6 +291,28 @@ enum Theme {
             static let arrivalGrace: TimeInterval = 5
         }
 
+        /// How often the marks that never stop moving are redrawn, as seconds per frame.
+        ///
+        /// Everything here is on screen all day beside the camera, so its cost is the app's idle
+        /// cost. A gesture still runs at the display's own rate: these are only for motion that
+        /// loops with nobody necessarily watching.
+        enum FrameInterval {
+            /// The mascot on the closed notch, once it has settled into a state. Its steady poses
+            /// change one to seven times a second and are held far longer than a frame at this
+            /// rate; what moves in between is only its brightness.
+            static let shoulderMascot = 1.0 / 20
+            /// The same mascot asleep. Nothing moves but a breath 2.85s long.
+            static let sleepingMascot = 1.0 / 8
+            /// How long the shoulder mascot keeps the display's full rate after its state
+            /// changes. Its reactions have poses as short as 17ms, which the steady rate would
+            /// drop. Covers the longest of them, `AgentActivity.startleMark`.
+            static let mascotReaction = 1.5
+        }
+
+        /// How long the expanded panel keeps animating after the notch starts to close. Longer
+        /// than the slowest close, so nothing is seen to freeze on its way out.
+        static let panelRest: Duration = .seconds(1)
+
         /// The collapsed pill's attention ring travels its rim once per this interval.
         ///
         /// Was 3.2, against a sweep that covered the whole closed silhouette. The ring now
@@ -1095,6 +1117,8 @@ enum Theme {
             /// *below* the notch on the desktop, which the filmstrip cannot catch because it is
             /// a collapsed-scenario bug and the filmstrip draws the mark in isolation.
             static let mascotCollapsedSize: CGFloat = 20
+            /// Drawn poses the shoulder mascot keeps, at about 8KB each. A state uses a few dozen.
+            static let shoulderPictureLimit = 256
 
             /// How far the pointer must be from a mascot, horizontally and vertically, before
             /// its eyes turn toward it. Smaller than half a row, so each row's blob looks at the
