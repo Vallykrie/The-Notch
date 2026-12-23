@@ -9,6 +9,7 @@ xcrun swiftc -default-isolation MainActor -parse-as-library -o "$test_dir/checks
   'The Notch/AgentBridge/HookEvent.swift' \
   'The Notch/AgentBridge/AgentTool.swift' \
   'The Notch/AgentBridge/ApprovalQuestion.swift' \
+  'The Notch/AgentBridge/T3CodeThreadDirectory.swift' \
   'The Notch/AgentBridge/TranscriptUsageReader.swift' \
   'The Notch/AgentBridge/CodexSessionReader.swift' \
   'The Notch/Integrations/AgentHost.swift' \

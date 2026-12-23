@@ -47,6 +47,7 @@ struct AgentsCollapsedView: View {
             AgentActivityGlyphView(
                 status: status,
                 side: Theme.Metrics.Agents.mascotCollapsedSize,
+                shoulderTint: status.tint,
                 identity: session.id,
                 lastActivity: session.lastActivity
             )

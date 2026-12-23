@@ -22,7 +22,31 @@ actor CodexSessionReader {
         /// from its first record. The only clue to where it runs: these sessions never pass
         /// through a hook, so there is no process to walk up from.
         var originator: String?
+        /// Not a session to report: a nested agent, or a first record that will never parse.
+        /// Session files only grow, so nothing appended later can change that.
+        var isIgnored = false
     }
+
+    /// What tells a file apart from how it was left. Comes from one `stat`, which is all an
+    /// unchanged file costs: with dozens of sessions a day, opening each of them every second
+    /// was most of what this reader did.
+    private struct Snapshot {
+        let size: UInt64
+        let modified: Date
+        let fileID: UInt64
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard stat(url.path, &info) == 0 else { return nil }
+            size = UInt64(max(0, info.st_size))
+            modified = Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9)
+            fileID = info.st_ino
+        }
+    }
+
+    /// The longest first record that is looked at.
+    private static let headLimit = 1 << 20
+
     private let root: URL
     private var cursors: [URL: Cursor] = [:]
     private var candidates: [URL] = []
@@ -52,25 +76,37 @@ actor CodexSessionReader {
     }
 
     private func read(_ url: URL, now: Date) -> [ObservedAgentEvent] {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = (attrs[.size] as? NSNumber)?.uint64Value,
-              let modified = attrs[.modificationDate] as? Date,
-              let handle = try? FileHandle(forReadingFrom: url) else { return [] }
-        defer { try? handle.close() }
-        let fileID = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+        guard let file = Snapshot(url) else { return [] }
+        let size = file.size
+        let modified = file.modified
         var cursor = cursors[url] ?? Cursor()
-        if size < cursor.offset || cursor.fileID != fileID { cursor = Cursor() }
+        if size < cursor.offset || cursor.fileID != file.fileID { cursor = Cursor() }
+        guard !cursor.isIgnored else { return [] }
         let bootstrap = cursor.offset == 0
-        guard bootstrap || modified != cursor.modified || size != cursor.offset else { return [] }
+        guard modified != cursor.modified || (!bootstrap && size != cursor.offset) else { return [] }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? handle.close() }
+        cursor.modified = modified
+        cursor.fileID = file.fileID
         if bootstrap {
-            guard let head = try? handle.read(upToCount: 1 << 20),
-                  let newline = head.firstIndex(of: 10),
-                  let metadata = try? JSONSerialization.jsonObject(with: head.prefix(upTo: newline)) as? [String: Any],
+            guard let head = try? handle.read(upToCount: Self.headLimit) else { return [] }
+            guard let newline = head.firstIndex(of: 10) else {
+                // Still being written: look again when it grows, unless it is already too long.
+                cursor.isIgnored = head.count >= Self.headLimit
+                cursors[url] = cursor
+                return []
+            }
+            guard let metadata = try? JSONSerialization.jsonObject(with: head.prefix(upTo: newline)) as? [String: Any],
                   let payload = metadata["payload"] as? [String: Any],
                   let id = payload["id"] as? String ?? payload["session_id"] as? String,
-                  let cwd = payload["cwd"] as? String else { return [] }
-            // Nested Codex agents are reported by their parent's lifecycle hooks.
-            guard !(payload["source"] is [String: Any]) else { return [] }
+                  let cwd = payload["cwd"] as? String,
+                  // Nested Codex agents are reported by their parent's lifecycle hooks.
+                  !(payload["source"] is [String: Any])
+            else {
+                cursor.isIgnored = true
+                cursors[url] = cursor
+                return []
+            }
             cursor.id = id
             cursor.cwd = cwd
             cursor.originator = payload["originator"] as? String
@@ -83,18 +119,20 @@ actor CodexSessionReader {
             }
         }
         try? handle.seek(toOffset: cursor.offset)
-        guard let bytes = try? handle.read(upToCount: 2 << 20) else { return [] }
+        // Nothing to read still has to be remembered, or the file is opened again next second.
+        let bytes = (try? handle.read(upToCount: 2 << 20)) ?? Data()
         cursor.offset += UInt64(bytes.count)
         cursor.pending.append(bytes)
-        cursor.modified = modified
-        cursor.fileID = fileID
         var events: [ObservedAgentEvent] = []
-        while let end = cursor.pending.firstIndex(of: 10) {
-            let line = cursor.pending.prefix(upTo: end)
+        var start = cursor.pending.startIndex
+        while let end = cursor.pending[start...].firstIndex(of: 10) {
+            let line = cursor.pending[start ..< end]
             if let model = Self.turnModel(line) { cursor.model = model }
             if let event = Self.decode(line, id: cursor.id, cwd: cursor.cwd, model: cursor.model, originator: cursor.originator, fallbackDate: modified) { events.append(event) }
-            cursor.pending.removeSubrange(...end)
+            start = cursor.pending.index(after: end)
         }
+        // Once, not per line: removing from the front moves everything behind it.
+        cursor.pending = Data(cursor.pending[start...])
         // A very large tool output is not useful telemetry; retain neither its content nor
         // unbounded memory. Invalid fragments are ignored until the next complete record.
         if cursor.pending.count > 2 << 20 { cursor.pending.removeAll() }

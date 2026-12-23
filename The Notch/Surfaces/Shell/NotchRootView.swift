@@ -29,6 +29,8 @@ struct NotchRootView: View {
     /// Mirrors `coordinator.state` synchronously from its projected publisher, so the aperture
     /// springs without waiting for the coordinator's coalesced render pass. See `onReceive`.
     @State private var animatedState: NotchState = .collapsed
+    /// The closing panel is still on its way out, so what is in it keeps moving.
+    @State private var panelLingers = false
     /// Mirrors the resting silhouette for the same transaction-lifetime reason as
     /// `animatedState`. Live activity changes this size without changing the notch state.
     @State private var animatedCollapsedSize: CGSize
@@ -101,6 +103,15 @@ struct NotchRootView: View {
     var body: some View {
         observingActivity(aperture)
             .environment(fx)
+            .environment(\.animationsOff, !settings.animationsEnabled)
+            .task(id: animatedState) {
+                if animatedState == .expanded {
+                    panelLingers = true
+                } else {
+                    try? await Task.sleep(for: Theme.Motion.panelRest)
+                    if !Task.isCancelled { panelLingers = false }
+                }
+            }
     }
 
     /// The silhouette, its content and the spring that opens it.
@@ -254,6 +265,7 @@ struct NotchRootView: View {
             shadowStrength = targetShadowStrength(for: coordinator.state)
             syncAppearance()
             fx.pointer = { [coordinator] in coordinator.pointerLocation }
+            coordinator.pointerMoved = { [fx] in fx.pointerMoved() }
             fx.reduceMotion = reduceMotion
             refreshActivity(animated: false)
             trading.setPanelVisible(tradingPanelVisible)
@@ -402,6 +414,7 @@ struct NotchRootView: View {
                 )
 
             expandedContent
+                .environment(\.isSurfaceVisible, animatedState == .expanded || panelLingers)
                 .frame(
                     width: coordinator.expandedSize.width,
                     height: coordinator.expandedSize.height,

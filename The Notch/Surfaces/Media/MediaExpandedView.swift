@@ -7,6 +7,7 @@ struct MediaExpandedView: View {
     /// Shared with the collapsed notch, which shows the sung line while lyrics are on.
     @ObservedObject var lyrics: LyricsController
 
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
     @State private var decodedArtwork: NSImage?
     @State private var draggedProgress: Double?
     @State private var isDraggingScrubber = false
@@ -398,7 +399,7 @@ struct MediaExpandedView: View {
     private func syncedLyrics(_ found: Lyrics) -> some View {
         TimelineView(.animation(
             minimumInterval: Theme.Metrics.MediaPanel.lyricsTick,
-            paused: !nowPlaying.status.isPlaying
+            paused: !nowPlaying.status.isPlaying || !isSurfaceVisible
         )) { context in
             LyricsReel(lyrics: found, focus: found.lineIndex(at: lyrics.position(at: context.date)) ?? -1)
         }
@@ -683,10 +684,11 @@ private struct PixelVinylView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.debugMotionTime) private var debugMotionTime
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
 
     var body: some View {
         Group {
-            if reduceMotion || debugMotionTime != nil {
+            if reduceMotion || debugMotionTime != nil || !isSurfaceVisible {
                 record(step: 1)
             } else {
                 TimelineView(.periodic(from: .now, by: Theme.Motion.vinylStep)) { context in

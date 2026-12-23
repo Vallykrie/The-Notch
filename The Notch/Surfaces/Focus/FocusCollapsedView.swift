@@ -12,14 +12,21 @@ import SwiftUI
 struct FocusShoulderMascotView: View {
     @ObservedObject var timer: FocusTimer
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.animationsOff) private var animationsOff
 
     var body: some View {
         Group {
-            if reduceMotion {
-                sprite(at: Date())
+            if systemReduceMotion || animationsOff {
+                GlyphCellsView(cells: cells(at: Date()), pixel: pixel)
+                    .foregroundStyle(tint)
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in sprite(at: context.date) }
+                ShoulderSpriteView(
+                    tint: tint,
+                    pixel: pixel,
+                    interval: Theme.Motion.FrameInterval.shoulderMascot,
+                    cells: cells(at:)
+                )
             }
         }
         .frame(width: CGFloat(AgentActivityGlyph.columns) * pixel, height: CGFloat(AgentActivityGlyph.rows) * pixel)
@@ -31,7 +38,11 @@ struct FocusShoulderMascotView: View {
         (Theme.Metrics.Agents.mascotCollapsedSize / CGFloat(AgentActivityGlyph.rows)).rounded(.down)
     }
 
-    private func sprite(at now: Date) -> some View {
+    private var tint: Color {
+        timer.phase == .focus ? Theme.Colors.Focus.focus : Theme.Colors.Focus.rest
+    }
+
+    private func cells(at now: Date) -> [AgentActivityGlyph.Cell] {
         var figure = AgentActivityGlyph.Posed()
         figure.legs = nil
         switch timer.run {
@@ -49,11 +60,7 @@ struct FocusShoulderMascotView: View {
         case .setup:
             break
         }
-        return GlyphCellsView(
-            cells: FocusScene.shoulderCells(figure: figure, fill: timer.progress(at: now)),
-            pixel: pixel
-        )
-        .foregroundStyle(timer.phase == .focus ? Theme.Colors.Focus.focus : Theme.Colors.Focus.rest)
+        return FocusScene.shoulderCells(figure: figure, fill: timer.progress(at: now))
     }
 }
 

@@ -219,7 +219,9 @@ struct FocusMascotView: View {
     var activeRuler: FocusScene.Ruler?
     var rulerMovedAt: Date = .distantPast
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.animationsOff) private var animationsOff
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
     @Environment(\.debugMotionTime) private var debugMotionTime
     @State private var clockStart = Date()
 
@@ -227,10 +229,10 @@ struct FocusMascotView: View {
         Group {
             if let pinned = debugMotionTime {
                 scene(at: clockStart.addingTimeInterval(pinned))
-            } else if reduceMotion {
+            } else if systemReduceMotion || animationsOff {
                 scene(at: clockStart)
             } else {
-                TimelineView(.animation) { context in scene(at: context.date) }
+                TimelineView(.animation(paused: !isSurfaceVisible)) { context in scene(at: context.date) }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -401,11 +403,12 @@ struct FocusRulerView: View {
 @MainActor
 struct FocusStripView: View {
     @ObservedObject var timer: FocusTimer
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
 
     private typealias Metrics = Theme.Metrics.Focus
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isSurfaceVisible)) { context in
             GeometryReader { proxy in
                 let now = context.date
                 let layout = segments(width: proxy.size.width)

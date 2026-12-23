@@ -57,7 +57,7 @@ import SwiftUI
 struct AgentActivityGlyph {
     /// How a lit cell is coloured. Everything except `accent` is derived from the view's
     /// foreground style, so the status hue stays the one source of colour.
-    enum Tone: Equatable {
+    enum Tone: Hashable {
         case body
         /// The lit top edge: the hue lifted toward white.
         case highlight
@@ -958,7 +958,8 @@ enum MascotArrivals {
     }
 }
 
-/// Draws `AgentActivityGlyph` at a size snapped to whole pixels, on the display link.
+/// Draws `AgentActivityGlyph` at a size snapped to whole pixels, on the display link — or slower
+/// on the closed notch, and not at all on a surface that is hidden.
 ///
 /// The phase is measured from when this view last saw the status *change*, not from when it
 /// appeared — see `cells(for:elapsed:context:)`.
@@ -968,6 +969,10 @@ struct AgentActivityGlyphView: View {
     /// Nominal *height*. The sprite is wider than it is tall, so the drawn width comes out
     /// larger than this — see `drawnWidth`.
     var side: CGFloat = Theme.Metrics.Agents.mascotCollapsedSize
+    /// Set for the mark on the closed notch, and only there. It is on screen all day, so it is
+    /// drawn by `ShoulderSpriteView`, and once it has settled into a state it slows to
+    /// `Theme.Motion.FrameInterval`. Passed in because a foreground style cannot be read back.
+    var shoulderTint: Color?
     /// The session this mark stands for. Lets a new session beam in once, rather than every
     /// time a view for it is built.
     var identity: String?
@@ -983,7 +988,9 @@ struct AgentActivityGlyphView: View {
     /// phases is the only way to see a motion in a still.
     var debugElapsed: Double?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.animationsOff) private var animationsOff
+    @Environment(\.isSurfaceVisible) private var isSurfaceVisible
     /// Set only when the whole tree is being rendered at a pinned instant — see
     /// `EnvironmentValues.debugMotionTime`.
     @Environment(\.debugMotionTime) private var debugMotionTime
@@ -993,6 +1000,22 @@ struct AgentActivityGlyphView: View {
     @State private var arrivedAt: Date?
     @State private var seed = Double.random(in: 0 ..< 1000)
     @State private var globalFrame: CGRect = .zero
+    @State private var pace = Pace.reacting
+
+    /// How fast the shoulder mark is drawn.
+    private enum Pace {
+        case reacting, settled, asleep
+
+        var interval: Double? {
+            switch self {
+            case .reacting: nil
+            case .settled: Theme.Motion.FrameInterval.shoulderMascot
+            case .asleep: Theme.Motion.FrameInterval.sleepingMascot
+            }
+        }
+    }
+
+    private var reduceMotion: Bool { systemReduceMotion || animationsOff }
 
     var body: some View {
         Group {
@@ -1003,8 +1026,16 @@ struct AgentActivityGlyphView: View {
                 // is most itself. Reduce Motion asks for less movement, not for nine states
                 // that are once again the same shape in different colours.
                 sprite(elapsed: Self.restingSample(for: status), context: baseContext)
+            } else if let shoulderTint {
+                ShoulderSpriteView(tint: shoulderTint, pixel: pixel, interval: pace.interval) { now in
+                    AgentActivityGlyph.cells(
+                        for: status,
+                        elapsed: now.timeIntervalSince(enteredAt),
+                        context: liveContext(at: now)
+                    )
+                }
             } else {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: nil, paused: !isSurfaceVisible)) { timeline in
                     sprite(
                         elapsed: timeline.date.timeIntervalSince(enteredAt),
                         context: liveContext(at: timeline.date)
@@ -1021,6 +1052,11 @@ struct AgentActivityGlyphView: View {
         .onChange(of: status) { old, _ in
             previous = old
             enteredAt = Date()
+        }
+        // Keyed on the last activity only while idle, which is when it decides the hour of sleep.
+        // A busy session moves it several times a second, and those are not reactions.
+        .task(id: PaceKey(status: status, idleSince: status == .idle ? lastActivity : nil)) {
+            await followPace()
         }
         .onAppear {
             if let identity, MascotArrivals.isNew(identity) { arrivedAt = Date() }
@@ -1063,14 +1099,37 @@ struct AgentActivityGlyphView: View {
         return context
     }
 
+    private struct PaceKey: Equatable {
+        let status: SessionStatus
+        let idleSince: Date?
+    }
+
+    /// Full rate for the reaction to a new state, then the settled rate, then the sleeping one.
+    private func followPace() async {
+        guard shoulderTint != nil else { return }
+        pace = .reacting
+        try? await Task.sleep(for: .seconds(Theme.Motion.FrameInterval.mascotReaction))
+        guard !Task.isCancelled else { return }
+        pace = .settled
+        guard let fallsAsleepAt else { return }
+        try? await Task.sleep(for: .seconds(max(0, fallsAsleepAt.timeIntervalSinceNow)))
+        guard !Task.isCancelled else { return }
+        pace = .asleep
+    }
+
     private func isAsleep(at now: Date) -> Bool {
-        guard status == .idle else { return false }
+        fallsAsleepAt.map { now > $0 } ?? false
+    }
+
+    /// When an idle session nods off, or `nil` in any other state.
+    private var fallsAsleepAt: Date? {
+        guard status == .idle else { return nil }
         let after = Theme.Motion.AgentActivity.sleepAfterIdle
-        if now.timeIntervalSince(enteredAt) > after { return true }
+        let sinceEntered = enteredAt.addingTimeInterval(after)
         // Idle begins `waitingForInputIdleDelay` after the last activity, so this is the same
         // threshold measured from the session rather than from this view.
-        guard let lastActivity else { return false }
-        return now.timeIntervalSince(lastActivity) > AgentSessionStore.waitingForInputIdleDelay + after
+        guard let lastActivity else { return sinceEntered }
+        return min(sinceEntered, lastActivity.addingTimeInterval(AgentSessionStore.waitingForInputIdleDelay + after))
     }
 
     private func gaze(toward location: CGPoint) -> AgentActivityGlyph.Gaze {
@@ -1143,6 +1202,9 @@ struct GlyphCellsView: View {
     /// Rows added to every cell before drawing, so negative rows (a hop into headroom) land
     /// inside the canvas.
     var rowOffset = 0
+    /// Device pixels per point, when this is being drawn into a picture by `ImageRenderer`. See
+    /// `fill`.
+    var pictureScale: CGFloat?
 
     var body: some View {
         ZStack {
@@ -1180,35 +1242,63 @@ struct GlyphCellsView: View {
             // No gap at a 1pt cell: there is nothing to inset without erasing the cell.
             let gap = pixel >= 2 ? Self.cellGap / 2 : 0
             for cell in cells {
-                let path = Path(
-                    CGRect(
-                        x: CGFloat(cell.column) * pixel + gap,
-                        y: CGFloat(cell.row + rowOffset) * pixel + gap,
-                        width: pixel - gap * 2,
-                        height: pixel - gap * 2
-                    )
+                let rect = CGRect(
+                    x: CGFloat(cell.column) * pixel,
+                    y: CGFloat(cell.row + rowOffset) * pixel,
+                    width: pixel,
+                    height: pixel
                 )
                 // Per-cell rather than per-canvas. Alpha here is the heartbeat and the blink,
                 // and compositing the whole canvas at one opacity would flatten both away.
-                context.opacity = cell.alpha
+                func fill(_ share: Double, _ shading: GraphicsContext.Shading) {
+                    Self.fill(rect, inset: gap, scale: pictureScale, in: &context, opacity: cell.alpha * share, with: shading)
+                }
                 switch cell.tone {
                 case .body:
-                    context.fill(path, with: .style(.foreground))
+                    fill(1, .style(.foreground))
                 case .highlight:
-                    context.fill(path, with: .style(.foreground))
-                    context.opacity = cell.alpha * Self.highlightMix
-                    context.fill(path, with: .color(.white))
+                    fill(1, .style(.foreground))
+                    fill(Self.highlightMix, .color(.white))
                 case .shadow:
-                    context.fill(path, with: .style(.foreground))
-                    context.opacity = cell.alpha * Self.shadowMix
-                    context.fill(path, with: .color(.black))
+                    fill(1, .style(.foreground))
+                    fill(Self.shadowMix, .color(.black))
                 case .white:
-                    context.fill(path, with: .color(.white))
+                    fill(1, .color(.white))
                 case let .accent(color), let .flat(color):
-                    context.fill(path, with: .color(color))
+                    fill(1, .color(color))
                 }
             }
         }
+    }
+
+    /// Fills a cell, leaving `inset` of black around it.
+    ///
+    /// The inset is half a device pixel on a Retina display, so the cell's rim is a row of
+    /// half-lit pixels. On screen that is what a plain fill gives. `ImageRenderer` rasterises
+    /// differently and turns each corner of the rim fully on or fully off, which roughens every
+    /// edge of the sprite, so for a picture the rim is drawn as whole pixels at their coverage.
+    private nonisolated static func fill(
+        _ rect: CGRect,
+        inset: CGFloat,
+        scale pictureScale: CGFloat?,
+        in context: inout GraphicsContext,
+        opacity: Double,
+        with shading: GraphicsContext.Shading
+    ) {
+        guard let pictureScale, inset > 0 else {
+            context.opacity = opacity
+            context.fill(Path(rect.insetBy(dx: inset, dy: inset)), with: shading)
+            return
+        }
+        let core = rect.insetBy(dx: 1 / pictureScale, dy: 1 / pictureScale)
+        var rim = Path(rect)
+        if !core.isEmpty {
+            rim.addRect(core)
+            context.opacity = opacity
+            context.fill(Path(core), with: shading)
+        }
+        context.opacity = opacity * Double(max(0, 1 - inset * pictureScale))
+        context.fill(rim, with: shading, style: FillStyle(eoFill: true))
     }
 }
 

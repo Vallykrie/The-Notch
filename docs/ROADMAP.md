@@ -223,6 +223,10 @@ The backbone of the AI feature. Headless — testable without any UI.
       schema: `hookSpecificOutput.decision.behavior` (+ `updatedInput` on allow), the same shape as
       Codex. The old top-level `permissionDecision` was silently ignored, so approving or answering
       from the notch never reached Claude and the terminal prompt stayed up. Fixed.
+- [x] The Codex session reader leaves unchanged files alone (2026-12-23). It polls every second
+      and used to open every recent session each time, re-reading up to 1 MB of each nested
+      agent's file. A poll is now one `stat` per file, and files that can never be reported are
+      remembered as such.
 - [ ] End-to-end against a real `claude` / `codex` session driving it (the harness proves the
       protocol, not the CLIs' real behaviour)
 
@@ -332,6 +336,14 @@ approval fixed; Claude's decision shape remains the one unresolved protocol ques
       a metaball pass for the liquid) on three canvases; every timing is in `Theme`. Reduce
       Motion drops the flourishes and keeps the signal. Verified with `LiveCapture` against real
       hook events from `notch-hook`.
+- [x] The mascot costs little when nobody is watching (2026-12-23). The closed notch redrew it at
+      the display's 120 fps all day; it now settles to 20 fps after each reaction and 8 fps
+      asleep. A `TimelineView` tick also laid out the whole notch, hidden panel included, which
+      cost more than the drawing, so the closed notch's mascots (agents and focus) are now a
+      layer that animates itself (`FrameDrivenView`, `ShoulderSpriteView`). Mascots and row
+      clocks in the expanded panel, which stays mounted behind the closed notch, hold still
+      there. Settings → Animations off now stops the mascots too; they only knew the system's
+      Reduce Motion. Rates are in `Theme.Motion.FrameInterval`.
 - [ ] Diff preview inside the approval card (currently a text summary only)
 - [ ] Plan review is not wired to a store API — `PlanReviewRequest` is a local placeholder
 
@@ -446,6 +458,11 @@ surfaces are now exactly two — media and agents — and the notch shows both a
       for a browser and names the real app ("Playing in Safari") from Launch Services. Lyrics
       skip items under 30 s, so YouTube's bumper ads never reach LRCLIB. Wide thumbnails
       needed nothing: both artwork views already fill and crop.
+- [x] Music costs little on the closed notch (2026-12-23). The bars animate their own layer at
+      60 fps instead of laying the notch out 120 times a second, the lyric pill stops drawing
+      between lines and wakes for the pointer or the next one, the hidden panel's lyrics and
+      record hold still, and the attention ring runs at 60 fps. The bars also follow Settings →
+      Animations. `tools/pill-tests` covers the pill's waking.
 - [ ] **Media: polish** (M3) — the stream sleeps when nothing plays, a force-quit leaves no
       orphaned stream, and an optional Perl-free fallback.
 - [x] **Media: controls** — play/pause, next, previous, and a draggable scrubber that seeks.
