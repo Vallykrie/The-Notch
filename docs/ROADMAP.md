@@ -223,6 +223,10 @@ The backbone of the AI feature. Headless — testable without any UI.
       schema: `hookSpecificOutput.decision.behavior` (+ `updatedInput` on allow), the same shape as
       Codex. The old top-level `permissionDecision` was silently ignored, so approving or answering
       from the notch never reached Claude and the terminal prompt stayed up. Fixed.
+- [x] The Codex session reader leaves unchanged files alone (2026-12-23). It polls every second
+      and used to open every recent session each time, re-reading up to 1 MB of each nested
+      agent's file. A poll is now one `stat` per file, and files that can never be reported are
+      remembered as such.
 - [ ] End-to-end against a real `claude` / `codex` session driving it (the harness proves the
       protocol, not the CLIs' real behaviour)
 
